@@ -79,6 +79,10 @@ ffi.C.tzset()
 
 `setenv("TZ", ...)` sets the timezone for the process, and `tzset()` makes the C library re-read it so the very next `os.date()` reflects the new zone. Because the file runs as a `1-` patch, this happens before KOReader builds any clock or scheduling state. `setenv` is already declared in KOReader's `ffi/posix_h`; only `tzset` needs the extra one-line declaration.
 
+## On the site
+
+The [1-timezone entry](https://virinvictus.github.io/codex/1-timezone/) in the Vir Invictus software catalogue.
+
 ## License
 
 Licensed under the **GNU Affero General Public License v3.0** (AGPL-3.0), matching KOReader, on which this patch depends. See [`LICENSE`](LICENSE) for the full text.
