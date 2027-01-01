@@ -1,0 +1,8 @@
+# Patch Notes
+
+## v1.0.1 (2027-01-01): Validate timezone settings and correct setup guidance
+
+- Report missing, blank, or NUL-containing timezone values as Lua errors before calling libc. Report a failed `setenv()` call before attempting to refresh the timezone.
+- Add a LuaJIT regression harness and run it on GitHub Actions. The harness checks invalid input, libc failure, documented timezone offsets, child process inheritance, and reloads.
+- Correct the TZif lookup, AutoWarmth verification, and KOReader startup notes. Document how to carry forward a configured timezone when upgrading.
+- Record the patch version in the Lua header and README, and document the constraints of KOReader's early patch loader.

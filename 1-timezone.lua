@@ -1,4 +1,5 @@
 -- 1-timezone.lua : force a correct timezone inside KOReader.
+-- Version: 1.0.1
 --
 -- Why this exists: on installs that run KOReader WITHOUT the vendor reader
 -- framework (e.g. a jailbroken Kindle launched straight into KOReader), no TZ
@@ -26,8 +27,12 @@
 -- flips automatically twice a year with no further edits.
 local TZ = "EST5EDT,M3.2.0,M11.1.0"
 
+assert(type(TZ) == "string" and TZ:find("%S") and not TZ:find("%z"),
+    "1-timezone: set TZ to a non-blank quoted string without NUL bytes")
+
 local ffi = require("ffi")
 require("ffi/posix_h")            -- provides setenv()
 ffi.cdef[[ void tzset(void); ]]
-ffi.C.setenv("TZ", TZ, 1)
+assert(ffi.C.setenv("TZ", TZ, 1) == 0,
+    "1-timezone: could not set the TZ environment variable")
 ffi.C.tzset()

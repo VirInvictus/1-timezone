@@ -2,6 +2,8 @@
 
 > **Status: complete and stable.** Bug reports welcome; feature development is closed.
 
+Current release: [v1.0.1](https://github.com/VirInvictus/1-timezone/releases/tag/v1.0.1).
+
 A tiny [KOReader](https://koreader.rocks) user patch that forces a correct timezone inside the KOReader process. It fixes a wrong footer clock, a "Synchronize time" that never seems to help, and AutoWarmth picking up a nonsense timezone, on devices that run KOReader **without the vendor reader framework**.
 
 Ships with a default of Eastern Time (`America/Toronto`). One line changes it to your zone.
@@ -18,23 +20,25 @@ The symptoms all trace back to that one cause:
 
 ## What it does
 
-The patch sets the POSIX `TZ` environment variable inside the KOReader process and calls `tzset()`, early, before anything reads the clock. After that, `os.date()`, the footer clock, time sync, and AutoWarmth all agree on the same real local time, with daylight saving handled automatically.
+The patch sets the POSIX `TZ` environment variable inside the KOReader process and calls `tzset()`. It runs after the startup time banner in `crash.log` and before KOReader loads its settings, UI, and plugins. The footer clock and AutoWarmth can then use the configured local time, with daylight saving handled automatically.
 
 It only touches the KOReader process. The vendor OS clock and its own settings are left alone, so nothing changes if you ever boot back into the stock reader.
 
 ## Requirements
 
-- KOReader on a device where you can drop files into `koreader/patches/` (Kindle, Kobo, PocketBook, reMarkable, Android, and so on).
+- KOReader on a device where you can drop files into `koreader/patches/` (Kindle, Kobo, PocketBook, reMarkable, Android, and so on). Android F-Droid builds disable user patches.
 - A build with the FFI POSIX header available (standard on all the above). The patch uses `setenv` from `ffi/posix_h` plus a one-line `tzset` declaration.
 
 This is aimed at framework-less installs, but it is harmless anywhere: if a correct `TZ` is already in effect, setting the same value again is a no-op.
 
 ## Installation
 
-1. Copy `1-timezone.lua` into your `koreader/patches/` directory.
-   - **Keep the `1-` filename prefix.** KOReader runs `1-` patches early in startup, which is what lets this one set the zone before the first `os.date()` call.
+1. Copy `1-timezone.lua` into your `koreader/patches/` directory. Create the directory if it is missing.
+   - **Keep the `1-` filename prefix.** KOReader uses it to run the patch early in startup.
 2. Set your zone (see [Configuration](#configuration)) if you are not on Eastern Time.
 3. Restart KOReader (a full exit and relaunch, not just a wake from sleep). Patches load at startup.
+
+When upgrading, copy your existing `local TZ = ...` line into the new file before replacing the old one.
 
 ## Configuration
 
@@ -56,16 +60,16 @@ The value is a POSIX `TZ` string: `STDoffset[DST[offset][,startrule,endrule]]`. 
 | Europe/Berlin (Central Europe) | `CET-1CEST,M3.5.0,M10.5.0/3` |
 | Fixed offset, no DST (example UTC-5) | `EST5` |
 
-For anywhere else, the POSIX `TZ` string for a given IANA zone is the last line of its `zdump -v` output, or you can build one by hand from the rules above.
+On Linux with tzdata installed, run `tail -n 1 /usr/share/zoneinfo/Area/Location`, replacing `Area/Location` with your IANA zone, for example `America/Toronto`. TZif v2 and newer files can store the POSIX rules in a text footer. If the footer is empty, use the rules above to write a POSIX string.
 
 ## Verifying it worked
 
 After a full restart:
 
 - The footer clock matches a known-good clock (your phone).
-- If you use AutoWarmth, reopen its settings; the stored timezone should now read a clean whole (or half) hour matching your zone rather than a fractional value. AutoWarmth rewrites it from the OS on its next run, so this is a good confirmation the process now has the right zone.
+- If you use AutoWarmth, check the sunrise and sunset times under **Sun position information** against your local times. The saved `autowarmth_timezone` in `settings.reader.lua` can lag behind the offset AutoWarmth uses for calculations. Re-save **Coordinates** in AutoWarmth’s **Location settings** to refresh it.
 
-If the clock is still wrong, the patch did not load. Check `koreader/crash.log` for a load error, and confirm the file is named with the `1-` prefix and sits directly in `koreader/patches/`.
+If the footer clock is still wrong, verify your `TZ` value and check `koreader/crash.log` for a patch error. Confirm the file is named with the `1-` prefix and sits directly in `koreader/patches/`. The opening `[*] Current time:` line uses the timezone in effect before the patch runs.
 
 ## How it works
 
@@ -73,11 +77,12 @@ If the clock is still wrong, the patch did not load. Check `koreader/crash.log` 
 local ffi = require("ffi")
 require("ffi/posix_h")            -- provides setenv()
 ffi.cdef[[ void tzset(void); ]]
-ffi.C.setenv("TZ", TZ, 1)
+assert(ffi.C.setenv("TZ", TZ, 1) == 0,
+    "1-timezone: could not set the TZ environment variable")
 ffi.C.tzset()
 ```
 
-`setenv("TZ", ...)` sets the timezone for the process, and `tzset()` makes the C library re-read it so the very next `os.date()` reflects the new zone. Because the file runs as a `1-` patch, this happens before KOReader builds any clock or scheduling state. `setenv` is already declared in KOReader's `ffi/posix_h`; only `tzset` needs the extra one-line declaration.
+The patch checks that `TZ` is a non-blank string without NUL bytes before passing it to `setenv()`. If validation or `setenv()` fails, KOReader logs the Lua error and continues starting up. On success, `tzset()` makes libc reload the timezone after the banner's earlier call to `os.date()`. KOReader's `ffi/posix_h` declares `setenv()` and the patch declares `tzset()`.
 
 ## On the site
 
