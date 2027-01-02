@@ -26,6 +26,9 @@ nothing else sets the timezone. Public, complete, deliberately one file.
 - `G_reader_settings` and `UIManager` initialize later. KOReader
   catches Lua errors from early patches and logs them to `crash.log`
   without showing an error popup.
+- Read the saved choice through `datastorage` during early startup.
+  Register the picker in the late patch phase, after Bidi and UIManager
+  initialize but before either menu is instantiated.
 - Validate the configured value before calling FFI. LuaJIT passes a
   Lua `nil` pointer argument as C `NULL`, which can crash inside
   `setenv()` before KOReader can catch a Lua error.
@@ -34,8 +37,9 @@ nothing else sets the timezone. Public, complete, deliberately one file.
 
 Run `luac -p 1-timezone.lua` and `luajit test/harness.lua` from the
 repository root on Linux with tzdata. The harness exercises real libc
-for valid timezones and uses a stub to test rejected input and
-`setenv()` failure. GitHub Actions runs both checks in `harness.yml`.
+for POSIX rules, fixed offsets, and bundled named zones without native
+zoneinfo. It uses a stub for rejected input and `setenv()` failure.
+GitHub Actions runs both checks in `harness.yml`.
 
 ## Release flow
 

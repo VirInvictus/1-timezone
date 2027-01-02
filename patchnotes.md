@@ -1,5 +1,11 @@
 # Patch Notes
 
+## v1.2.0 (2027-01-02): Choose a timezone in KOReader’s Time and date settings
+
+- Add an offline time zone picker to the reader and file browser with city search, fixed UTC offsets, device time zone, reset, and custom POSIX rules.
+- Bundle IANA tzdb 2026f with 418 searchable locations. Apply the saved choice during early startup and keep it across patch updates.
+- Cover named and fixed offsets, seasonal and dated transitions, and preference fallback in the LuaJIT harness.
+
 ## v1.1.0 (2027-01-02): Preserve timezone settings across updates and log the active offset
 
 - Read an optional POSIX timezone from `settings/timezone.txt` before KOReader loads its settings and plugins. Use the inline rule when the file is absent, unreadable, or invalid.

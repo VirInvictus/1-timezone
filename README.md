@@ -2,11 +2,11 @@
 
 > **Status: stable.** Bug reports welcome.
 
-Current release: [v1.1.0](https://github.com/VirInvictus/1-timezone/releases/tag/v1.1.0).
+Current release: [v1.2.0](https://github.com/VirInvictus/1-timezone/releases/tag/v1.2.0).
 
 A tiny [KOReader](https://koreader.rocks) user patch that forces a correct timezone inside the KOReader process. It fixes a wrong footer clock, a "Synchronize time" that never seems to help, and AutoWarmth picking up a nonsense timezone, on devices that run KOReader **without the vendor reader framework**.
 
-Ships with a default of Eastern Time (`America/Toronto`). Save your choice in KOReader's settings folder to keep it across patch updates.
+Ships with a default of Eastern Time (`America/Toronto`). Choose your timezone from KOReader's **Time and date** menu. KOReader keeps your choice across patch updates.
 
 ## The problem it solves
 
@@ -35,20 +35,24 @@ This is aimed at framework-less installs, but it is harmless anywhere: if a corr
 
 1. Copy `1-timezone.lua` into your `koreader/patches/` directory. Create the directory if it is missing.
    - **Keep the `1-` filename prefix.** KOReader uses it to run the patch early in startup.
-2. Set your zone (see [Configuration](#configuration)) if you are not on Eastern Time.
-3. Restart KOReader (a full exit and relaunch, not just a wake from sleep). Patches load at startup.
+2. Restart KOReader to load the patch.
+3. Open **Settings → Device → Time and date → Time zone**, choose your timezone, and restart KOReader again to apply it.
 
 When upgrading from v1.0.1 or earlier, copy your POSIX timezone rule into `koreader/settings/timezone.txt` before replacing the old patch. If your inline value is an IANA name or another device-specific value, carry the `local TZ` line into the new patch.
 
 ## Configuration
 
-Create `koreader/settings/timezone.txt` with your POSIX timezone on the first line, without quotes:
+The picker works offline in the file browser and the reader:
 
-```text
-EST5EDT,M3.2.0,M11.1.0
-```
+- **City or region** groups 418 locations from IANA tzdb 2026f. Browse by region or search by city, country, IANA name, or an older name. A location follows the daylight-saving rules in the bundled database.
+- **Fixed UTC offset** offers UTC and offsets from UTC−12:00 to UTC+14:00 in 15-minute steps. The offset stays the same throughout the year.
+- **Use device time zone** lets KOReader inherit its launch timezone.
+- **Reset to patch default** restores the `local TZ` line inside `1-timezone.lua`. It defaults to Toronto's rule.
+- **Custom POSIX rule** accepts a rule such as `EST5EDT,M3.2.0,M11.1.0`.
 
-The settings file survives patch updates. With no file or an invalid value, the patch uses the `local TZ` line inside `1-timezone.lua`. That line defaults to Toronto's rule.
+The picker saves to `koreader/settings/timezone.txt`. An existing POSIX rule in that file still works. If KOReader cannot read or apply the saved choice, the patch logs a warning and uses the inline rule.
+
+### POSIX examples
 
 The value is a POSIX `TZ` string: `STDoffset[DST[offset][,startrule,endrule]]`. The offset sign is inverted from UTC, so zones west of UTC are positive. The `,M<month>.<week>.<day>` rules encode the daylight-saving switchover, so DST flips automatically twice a year with no further edits.
 
@@ -85,6 +89,12 @@ ffi.C.tzset()
 ```
 
 The patch checks that `TZ` is a non-blank string without NUL bytes before passing it to `setenv()`. If validation or `setenv()` fails, KOReader logs the Lua error and continues starting up. On success, `tzset()` makes libc reload the timezone after the banner's earlier call to `os.date()`. KOReader's `ffi/posix_h` declares `setenv()` and the patch declares `tzset()`.
+
+The patch applies the saved timezone before the UI loads and adds its menu after KOReader initializes the UI. For a named location it extracts a bundled TZif file into the settings directory and checks representative offsets and abbreviations after applying it. It can also use native timezone data when libc resolves the selected zone with matching results.
+
+### Updating the bundled timezone data
+
+Unpack the chosen [IANA tzdb release](https://www.iana.org/time-zones), then run `python3 tools/generate-timezones.py /path/to/tzdata` with Python 3.11+ and `zic`. Review the generated catalog, update the version and location count in this README, and run `luajit test/harness.lua`. Update the named-zone fixtures when the new data changes their expected offsets.
 
 ## On the site
 

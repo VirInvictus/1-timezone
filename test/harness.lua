@@ -119,7 +119,12 @@ assert(not ok and err:find("could not set the TZ environment variable", 1, true)
     "setenv failure did not report an error")
 
 package.preload["ffi/posix_h"] = function()
-    require("ffi").cdef[[ int setenv(const char *, const char *, int); ]]
+    require("ffi").cdef[[
+        int setenv(const char *, const char *, int);
+        int mkstemps(char *, int);
+        long write(int, const void *, size_t);
+        int close(int);
+    ]]
 end
 local ffi = require("ffi")
 require("ffi/posix_h")
@@ -165,5 +170,89 @@ for _, zone in ipairs(zones) do
     load_with_timezone(("%q"):format(zone[1]))()
     check_timezone(unpack(zone))
 end
+
+local profile_pipe = assert(io.popen("mktemp -d /tmp/1-timezone-harness.XXXXXXXX"))
+local profile = assert(profile_pipe:read("*l"))
+assert(profile_pipe:close())
+assert(profile:match("^/tmp/1%-timezone%-harness%.[%w]+$"))
+local settings_dir = profile .. "/settings"
+local created = os.execute("mkdir " .. settings_dir)
+assert(created == true or created == 0)
+local preference_path = settings_dir .. "/timezone.txt"
+local saved_files = { preference_path }
+package.loaded.datastorage = {
+    getSettingsDir = function() return settings_dir end,
+}
+assert(ffi.C.setenv("TZDIR", profile .. "/no-native-zoneinfo", 1) == 0)
+
+local function apply_preference(preference)
+    local file = assert(io.open(preference_path, "w"))
+    assert(file:write(preference .. "\n"))
+    assert(file:close())
+    dofile(patch_path)
+end
+
+local function check_location(place, filename, first, second)
+    apply_preference("zone=" .. place)
+    local path = assert(os.getenv("TZ")):match("^:(.+)$")
+    assert(path and path:sub(1, #settings_dir) == settings_dir and path:find(filename, 1, true),
+        "did not use the embedded copy for " .. place)
+    saved_files[#saved_files + 1] = path
+    assert(os.date("%z", first[1]) == first[2], place .. " has the wrong first offset")
+    assert(os.date("%z", second[1]) == second[2], place .. " has the wrong second offset")
+end
+
+check_location("America/Toronto", "America@Toronto.tzif", {winter, "-0500"}, {summer, "-0400"})
+check_location("America/Phoenix", "America@Phoenix.tzif", {winter, "-0700"}, {summer, "-0700"})
+check_location("Asia/Kathmandu", "Asia@Kathmandu.tzif", {winter, "+0545"}, {summer, "+0545"})
+check_location("Australia/Lord_Howe", "Australia@Lord_Howe.tzif", {winter, "+1100"}, {summer, "+1030"})
+check_location("Pacific/Chatham", "Pacific@Chatham.tzif", {winter, "+1345"}, {summer, "+1245"})
+check_location("Africa/Casablanca", "Africa@Casablanca.tzif", {winter, "+0100"}, {1771156800, "+0000"})
+check_location("Atlantic/Reykjavik", "Africa@Abidjan.tzif", {winter, "+0000"}, {summer, "+0000"})
+check_location("Europe/Kiev", "Europe@Kyiv.tzif", {winter, "+0200"}, {summer, "+0300"})
+
+local cwd_pipe = assert(io.popen("pwd -P"))
+local cwd = assert(cwd_pipe:read("*l"))
+assert(cwd_pipe:close())
+local relative_path = cwd:sub(2):gsub("[^/]+", "..") .. settings_dir
+package.loaded["libs/libkoreader-lfs"] = { currentdir = function() return cwd end }
+package.loaded.datastorage.getSettingsDir = function() return relative_path end
+apply_preference("zone=Asia/Kathmandu")
+assert(os.getenv("TZ"):match("^:" .. cwd:gsub("(%W)", "%%%1") .. "/"))
+assert(os.date("%z", winter) == "+0545", "relative profile did not load bundled timezone")
+package.loaded.datastorage.getSettingsDir = function() return settings_dir end
+
+local rename = os.rename
+os.rename = function(from, to)
+    if to:find("Africa@Bissau.tzif", 1, true) then return nil, "simulated write failure" end
+    return rename(from, to)
+end
+apply_preference("zone=Africa/Bissau")
+os.rename = rename
+check_timezone(default, "-0500", "-0400")
+
+apply_preference("fixed=345")
+check_timezone("UTC-05:45", "+0545", "+0545")
+apply_preference("fixed=-720")
+check_timezone("UTC+12:00", "-1200", "-1200")
+apply_preference("fixed=840")
+check_timezone("UTC-14:00", "+1400", "+1400")
+apply_preference("fixed=0")
+check_timezone("UTC0", "+0000", "+0000")
+apply_preference("fixed=481")
+check_timezone(default, "-0500", "-0400")
+apply_preference("zone=../../etc/localtime")
+check_timezone(default, "-0500", "-0400")
+assert(ffi.C.setenv("TZ", "JST-9", 1) == 0)
+ffi.C.tzset()
+apply_preference("device")
+check_timezone("JST-9", "+0900", "+0900")
+assert(os.remove(preference_path))
+dofile(patch_path)
+check_timezone(default, "-0500", "-0400")
+
+for _, file in ipairs(saved_files) do os.remove(file) end
+assert(os.remove(settings_dir))
+assert(os.remove(profile))
 
 print("Timezone harness passed")
