@@ -1,12 +1,12 @@
 # 1-timezone
 
-> **Status: complete and stable.** Bug reports welcome; feature development is closed.
+> **Status: stable.** Bug reports welcome.
 
-Current release: [v1.0.1](https://github.com/VirInvictus/1-timezone/releases/tag/v1.0.1).
+Current release: [v1.1.0](https://github.com/VirInvictus/1-timezone/releases/tag/v1.1.0).
 
 A tiny [KOReader](https://koreader.rocks) user patch that forces a correct timezone inside the KOReader process. It fixes a wrong footer clock, a "Synchronize time" that never seems to help, and AutoWarmth picking up a nonsense timezone, on devices that run KOReader **without the vendor reader framework**.
 
-Ships with a default of Eastern Time (`America/Toronto`). One line changes it to your zone.
+Ships with a default of Eastern Time (`America/Toronto`). Save your choice in KOReader's settings folder to keep it across patch updates.
 
 ## The problem it solves
 
@@ -38,15 +38,17 @@ This is aimed at framework-less installs, but it is harmless anywhere: if a corr
 2. Set your zone (see [Configuration](#configuration)) if you are not on Eastern Time.
 3. Restart KOReader (a full exit and relaunch, not just a wake from sleep). Patches load at startup.
 
-When upgrading, copy your existing `local TZ = ...` line into the new file before replacing the old one.
+When upgrading from v1.0.1 or earlier, copy your POSIX timezone rule into `koreader/settings/timezone.txt` before replacing the old patch. If your inline value is an IANA name or another device-specific value, carry the `local TZ` line into the new patch.
 
 ## Configuration
 
-Open `1-timezone.lua` and edit the one line near the top:
+Create `koreader/settings/timezone.txt` with your POSIX timezone on the first line, without quotes:
 
-```lua
-local TZ = "EST5EDT,M3.2.0,M11.1.0"
+```text
+EST5EDT,M3.2.0,M11.1.0
 ```
+
+The settings file survives patch updates. With no file or an invalid value, the patch uses the `local TZ` line inside `1-timezone.lua`. That line defaults to Toronto's rule.
 
 The value is a POSIX `TZ` string: `STDoffset[DST[offset][,startrule,endrule]]`. The offset sign is inverted from UTC, so zones west of UTC are positive. The `,M<month>.<week>.<day>` rules encode the daylight-saving switchover, so DST flips automatically twice a year with no further edits.
 
@@ -69,7 +71,7 @@ After a full restart:
 - The footer clock matches a known-good clock (your phone).
 - If you use AutoWarmth, check the sunrise and sunset times under **Sun position information** against your local times. The saved `autowarmth_timezone` in `settings.reader.lua` can lag behind the offset AutoWarmth uses for calculations. Re-save **Coordinates** in AutoWarmth’s **Location settings** to refresh it.
 
-If the footer clock is still wrong, verify your `TZ` value and check `koreader/crash.log` for a patch error. Confirm the file is named with the `1-` prefix and sits directly in `koreader/patches/`. The opening `[*] Current time:` line uses the timezone in effect before the patch runs.
+Check `koreader/crash.log` for the `1-timezone: TZ=` line. It reports the applied rule, local time and UTC offset. The opening `[*] Current time:` line uses the timezone in effect before the patch runs. If neither a timezone line nor a patch error appears, confirm the patch has the `1-` prefix and sits directly in `koreader/patches/`.
 
 ## How it works
 

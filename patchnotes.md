@@ -1,5 +1,11 @@
 # Patch Notes
 
+## v1.1.0 (2027-01-02): Preserve timezone settings across updates and log the active offset
+
+- Read an optional POSIX timezone from `settings/timezone.txt` before KOReader loads its settings and plugins. Use the inline rule when the file is absent, unreadable, or invalid.
+- Log the applied timezone, local time, and UTC offset after refreshing libc.
+- Cover preference loading, invalid input, and startup logging in the LuaJIT harness.
+
 ## v1.0.1 (2027-01-01): Validate timezone settings and correct setup guidance
 
 - Report missing, blank, or NUL-containing timezone values as Lua errors before calling libc. Report a failed `setenv()` call before attempting to refresh the timezone.

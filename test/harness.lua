@@ -39,6 +39,73 @@ local function run_with_stub(expression, setenv_status)
     return ok, err, table.concat(calls, ", ")
 end
 
+local function run_with_preference(contents, setenv_status)
+    local patch = load_with_timezone('"EST5EDT,M3.2.0,M11.1.0"')
+    local applied, messages = {}, {}
+    local settings = {
+        getSettingsDir = function() return "/settings" end,
+    }
+    local logger = {
+        info = function(message) messages[#messages + 1] = "info: " .. message end,
+        warn = function(message) messages[#messages + 1] = "warn: " .. message end,
+    }
+    local stub = {
+        cdef = function() end,
+        C = {
+            setenv = function(_, value)
+                applied[#applied + 1] = value
+                return setenv_status
+            end,
+            tzset = function() applied[#applied + 1] = "tzset" end,
+        },
+    }
+    setfenv(patch, setmetatable({
+        io = {
+            open = function(path, mode)
+                assert(path == "/settings/timezone.txt" and mode == "r")
+                if contents == false then return nil, "unreadable", 13 end
+                if contents == nil then return nil, "missing", 2 end
+                local file = assert(io.tmpfile())
+                assert(file:write(contents))
+                assert(file:seek("set"))
+                return file
+            end,
+        },
+        require = function(name)
+            if name == "datastorage" then return settings end
+            if name == "logger" then return logger end
+            if name == "ffi" then return stub end
+            assert(name == "ffi/posix_h", "unexpected module: " .. name)
+        end,
+    }, { __index = _G }))
+    local ok, err = pcall(patch)
+    return ok, err, applied, messages
+end
+
+local fallback = "EST5EDT,M3.2.0,M11.1.0"
+local function check_preference(contents, expected, warning)
+    local ok, err, applied, messages = run_with_preference(contents, 0)
+    assert(ok, err)
+    assert(applied[1] == expected and applied[2] == "tzset", "wrong effective timezone")
+    assert(#messages == (warning and 2 or 1), "wrong number of log messages")
+    assert(not warning or messages[1]:find("warn: ", 1, true) == 1)
+    assert(messages[#messages]:find('info: 1-timezone: TZ="' .. expected .. '"', 1, true) == 1,
+        "missing effective timezone log")
+end
+
+check_preference(nil, fallback, false)
+check_preference(false, fallback, true)
+check_preference("  IST-5:30\r\nignored second line", "IST-5:30", false)
+check_preference("<+1030>-10:30<+11>-11,M10.1.0,M4.1.0\n", "<+1030>-10:30<+11>-11,M10.1.0,M4.1.0", false)
+check_preference("ABC0DEF,J123/-2,300/26:30", "ABC0DEF,J123/-2,300/26:30", false)
+for _, invalid in ipairs({ "", "  \r\n", "UTC0\0", "America/NoSuchZone", "XYZ", "UTC-99", "EST5EDT,M0.1.0,M11.1.0" }) do
+    check_preference(invalid, fallback, true)
+end
+
+local preference_ok, preference_err, preference_calls, preference_logs = run_with_preference("UTC0", -1)
+assert(not preference_ok and preference_err:find("could not set the TZ environment variable", 1, true))
+assert(#preference_calls == 1 and #preference_logs == 0, "logged a timezone after setenv failed")
+
 for _, expression in ipairs({ "EST5", "17", '""', '" \t "', '"EST5\\000UTC0"' }) do
     local ok, err, calls = run_with_stub(expression, 0)
     assert(calls == "", expression .. " reached a libc call")
